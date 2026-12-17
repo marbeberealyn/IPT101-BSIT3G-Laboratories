@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8"><title>User Dashboard</title>
+  <style>
+    body{font-family:sans-serif;background:#f4f7fb;margin:0;padding:20px}
+    .card{background:#fff;padding:1.5rem;border-radius:8px;box-shadow:0 4px 6px rgba(0,0,0,.1);margin-bottom:20px}
+    input{width:100%;padding:10px;margin:5px 0;box-sizing:border-box}
+    button{padding:8px 14px;border:none;border-radius:4px;color:#fff;cursor:pointer;background:#2563eb}
+    .ann{border-bottom:1px solid #ddd;padding:8px 0}
+    .ann small{color:#666}
+    #msg{font-weight:bold}
+    .err{color:#dc2626}.ok{color:#16a34a}
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>User Dashboard</h1>
+  <p>Logged in as <b id="who"></b> <button onclick="logout()">Logout</button></p>
+  <p id="msg"></p>
+</div>
+
+<div class="card">
+  <h2>My Profile</h2>
+  <p>ID: <span id="pId"></span></p>
+  <p>Name: <span id="pName"></span></p>
+  <p>Email: <span id="pEmail"></span></p>
+  <p>Role: <span id="pRole"></span></p>
+</div>
+
+<div class="card">
+  <h2>Update My Profile</h2>
+  <input type="text" id="newName" placeholder="Name">
+  <input type="email" id="newEmail" placeholder="Email">
+  <button onclick="updateProfile()">Save</button>
+</div>
+
+<div class="card">
+  <h2>Announcements</h2>
+  <div id="announcements"></div>
+</div>
+
+<script>
+const token = localStorage.getItem('token');
+if (!token) {
+  window.location.href = '/login.html';
+}
+document.getElementById('who').textContent = localStorage.getItem('name') || '';
+let me = null;
+
+function logout() {
+  localStorage.clear();
+  window.location.href = '/login.html';
+}
+
+function showMsg(text, ok) {
+  const m = document.getElementById('msg');
+  m.textContent = text;
+  m.className = ok ? 'ok' : 'err';
+}
+
+async function api(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (res.status === 401) { logout(); return null; }
+  if (res.status === 403) { showMsg('Forbidden: you do not have permission to do that.'); return null; }
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok) { showMsg((data && data.error) || 'Request failed'); return null; }
+  return { data };
+}
+
+function renderProfile() {
+  document.getElementById('pId').textContent = me.id;
+  document.getElementById('pName').textContent = me.name;
+  document.getElementById('pEmail').textContent = me.email;
+  document.getElementById('pRole').textContent = me.role;
+  document.getElementById('newName').value = me.name;
+  document.getElementById('newEmail').value = me.email;
+}
+
+async function loadProfile() {
+  const result = await api('GET', '/api/users/me');
+  if (!result) return;
+  me = result.data;
+  renderProfile();
+}
+
+async function updateProfile() {
+  const name = document.getElementById('newName').value;
+  const email = document.getElementById('newEmail').value;
+  const result = await api('PUT', '/api/users/' + me.id, { name, email });
+  if (result) {
+    me = result.data;
+    localStorage.setItem('name', me.name);
+    document.getElementById('who').textContent = me.name;
+    renderProfile();
+    showMsg('Profile updated', true);
+  }
+}
+
+async function loadAnnouncements() {
+  const result = await api('GET', '/api/announcements');
+  if (!result) return;
+  const box = document.getElementById('announcements');
+  box.innerHTML = '';
+  if (!result.data.length) { box.textContent = 'No announcements yet.'; return; }
+  result.data.forEach(a => {
+    const div = document.createElement('div');
+    div.className = 'ann';
+    const p = document.createElement('div');
+    p.textContent = a.message;
+    const s = document.createElement('small');
+    s.textContent = new Date(a.created_at).toLocaleString();
+    div.appendChild(p);
+    div.appendChild(s);
+    box.appendChild(div);
+  });
+}
+
+loadProfile();
+loadAnnouncements();
+</script>
+</body>
+</html>
